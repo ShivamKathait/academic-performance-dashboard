@@ -32,7 +32,9 @@ An end-to-end MERN + Machine Learning project for academic performance analysis.
 - ✅ Track department, semester, gender, course, GPA, attendance, and credits
 - ✅ Store subject-wise marks and attendance
 - ✅ Interactive dashboard with KPI cards and drill-down views
+- ✅ Plotly-powered interactive analytics tab (bar + scatter visual exploration)
 - ✅ Department performance, semester trends, subject analytics, and attendance-mark correlation
+- ✅ GPA distribution and attendance-performance heatmap
 - ✅ Predictive at-risk classification with risk score and risk level
 - ✅ Student profile page with academic analytics and prediction history
 - ✅ Filtering by student, department, semester, gender, and subject
@@ -154,8 +156,18 @@ The Python training dataset is currently synthetic/generated for demonstration a
 - Semester GPA trend line
 - Subject outcome ranking
 - Attendance vs marks scatter plot
+- GPA distribution histogram
+- Attendance-performance heatmap
 - At-risk student watchlist with drill-down to student level
 
 ## Current Scope
 
 This version now behaves as an academic analytics dashboard system within the current MERN architecture. It is optimized for faculty-level academic monitoring and student-level drill-down analysis.
+
+## Documentation Assets
+
+- `docs/SYSTEM_ARCHITECTURE.md` - architecture and data flow
+- `docs/USER_GUIDE.md` - end-user guide
+- `docs/RELATIONAL_SCHEMA.sql` - relational schema design artifact
+- `docs/USABILITY_TEST_PLAN.md` - faculty usability test plan/checklist
+- `docs/ANALYTICAL_FINDINGS.md` - analytical findings summary and intervention recommendations

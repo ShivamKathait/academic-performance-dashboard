@@ -20,6 +20,36 @@ const getLatestPrediction = (student) => {
     return [...student.predictions].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))[0];
 };
 
+const gpaBins = [
+    { key: '0-5', min: 0, max: 5 },
+    { key: '5-6', min: 5, max: 6 },
+    { key: '6-7', min: 6, max: 7 },
+    { key: '7-8', min: 7, max: 8 },
+    { key: '8-9', min: 8, max: 9 },
+    { key: '9-10', min: 9, max: 10.01 },
+];
+
+const attendanceBuckets = [
+    { key: '<60', min: 0, max: 60 },
+    { key: '60-70', min: 60, max: 70 },
+    { key: '70-80', min: 70, max: 80 },
+    { key: '80-90', min: 80, max: 90 },
+    { key: '90-100', min: 90, max: 101 },
+];
+
+const performanceBuckets = [
+    { key: '<50', min: 0, max: 50 },
+    { key: '50-60', min: 50, max: 60 },
+    { key: '60-70', min: 60, max: 70 },
+    { key: '70-80', min: 70, max: 80 },
+    { key: '80-100', min: 80, max: 101 },
+];
+
+const pickBucket = (value, buckets) => {
+    const parsed = Number(value || 0);
+    return buckets.find((bucket) => parsed >= bucket.min && parsed < bucket.max)?.key || buckets[0].key;
+};
+
 export const getDashboardAnalytics = async (req, res) => {
     try {
         const match = buildMatchStage(req.teacher.id, req.query);
@@ -58,6 +88,11 @@ export const getDashboardAnalytics = async (req, res) => {
         const riskDistribution = { 'On Track': 0, 'Needs Attention': 0, 'At Risk': 0 };
         const genderDistribution = {};
         const attendanceCorrelation = [];
+        const gpaDistribution = Object.fromEntries(gpaBins.map((bin) => [bin.key, 0]));
+        const heatmapAccumulator = {};
+        attendanceBuckets.forEach((attendanceBucket) => {
+            heatmapAccumulator[attendanceBucket.key] = Object.fromEntries(performanceBuckets.map((performanceBucket) => [performanceBucket.key, 0]));
+        });
 
         for (const student of enrichedStudents) {
             const deptKey = student.department || 'Unknown';
@@ -79,10 +114,15 @@ export const getDashboardAnalytics = async (req, res) => {
             const predictionBand = student.latestPrediction?.predictedResult || student.analyticsRisk.predictedResult;
             riskDistribution[predictionBand] = (riskDistribution[predictionBand] || 0) + 1;
             genderDistribution[student.gender] = (genderDistribution[student.gender] || 0) + 1;
+            const gpaBucket = pickBucket(student.gpa, gpaBins);
+            gpaDistribution[gpaBucket] = (gpaDistribution[gpaBucket] || 0) + 1;
 
             const studentAvgMarks = student.subjects?.length
                 ? average(student.subjects.map((subject) => subject.marks))
                 : Number(student.previousMarks || 0);
+            const attendanceBucket = pickBucket(student.attendance, attendanceBuckets);
+            const performanceBucket = pickBucket(studentAvgMarks, performanceBuckets);
+            heatmapAccumulator[attendanceBucket][performanceBucket] += 1;
 
             attendanceCorrelation.push({
                 id: student._id,
@@ -156,6 +196,14 @@ export const getDashboardAnalytics = async (req, res) => {
                 riskLevel: student.latestPrediction?.predictedResult || student.analyticsRisk.predictedResult,
             }));
 
+        const attendancePerformanceHeatmap = attendanceBuckets.map((attendanceBucket) => ({
+            attendanceRange: attendanceBucket.key,
+            cells: performanceBuckets.map((performanceBucket) => ({
+                performanceRange: performanceBucket.key,
+                count: heatmapAccumulator[attendanceBucket.key][performanceBucket.key],
+            })),
+        }));
+
         res.status(200).json({
             statusCode: 200,
             message: 'Academic analytics fetched successfully',
@@ -172,8 +220,10 @@ export const getDashboardAnalytics = async (req, res) => {
                 semesterTrend,
                 subjectAnalytics,
                 riskDistribution,
+                gpaDistribution,
                 genderDistribution,
                 attendanceCorrelation,
+                attendancePerformanceHeatmap,
                 topRiskStudents,
             }
         });

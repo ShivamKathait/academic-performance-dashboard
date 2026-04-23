@@ -275,6 +275,210 @@ function ScatterPlotCard({ points }) {
     );
 }
 
+function GpaDistributionCard({ distribution }) {
+    const orderedLabels = ['0-5', '5-6', '6-7', '7-8', '8-9', '9-10'];
+    const rows = orderedLabels.map((label) => ({ label, count: Number(distribution?.[label] || 0) }));
+    const maxValue = Math.max(...rows.map((row) => row.count), 1);
+
+    return (
+        <Card sx={{ borderRadius: 5, height: '100%' }}>
+            <CardContent>
+                <Typography variant="h6">GPA Distribution</Typography>
+                <Typography variant="body2" color="text.secondary">Histogram-style distribution of students by GPA band.</Typography>
+                <Stack spacing={1.5} mt={2}>
+                    {rows.map((row) => (
+                        <Box key={row.label}>
+                            <Box display="flex" justifyContent="space-between" mb={0.5}>
+                                <Typography variant="body2">{row.label}</Typography>
+                                <Typography variant="body2" fontWeight={700}>{row.count}</Typography>
+                            </Box>
+                            <Box sx={{ height: 10, borderRadius: 999, bgcolor: 'rgba(15, 23, 42, 0.08)', overflow: 'hidden' }}>
+                                <Box
+                                    sx={{
+                                        width: `${Math.max((row.count / maxValue) * 100, row.count ? 8 : 0)}%`,
+                                        height: '100%',
+                                        borderRadius: 999,
+                                        bgcolor: '#2563eb',
+                                        transition: 'width 260ms ease',
+                                    }}
+                                />
+                            </Box>
+                        </Box>
+                    ))}
+                </Stack>
+            </CardContent>
+        </Card>
+    );
+}
+
+function AttendancePerformanceHeatmapCard({ heatmap }) {
+    const rows = Array.isArray(heatmap) ? heatmap : [];
+    const columns = rows[0]?.cells?.map((cell) => cell.performanceRange) || [];
+    const maxCell = Math.max(
+        ...rows.flatMap((row) => row.cells?.map((cell) => Number(cell.count || 0)) || [0]),
+        1
+    );
+
+    const getCellColor = (value) => {
+        const ratio = Number(value || 0) / maxCell;
+        if (ratio > 0.8) return '#0f766e';
+        if (ratio > 0.55) return '#14b8a6';
+        if (ratio > 0.3) return '#67e8f9';
+        if (ratio > 0.1) return '#cffafe';
+        return '#f1f5f9';
+    };
+
+    return (
+        <Card sx={{ borderRadius: 5, height: '100%' }}>
+            <CardContent>
+                <Typography variant="h6">Attendance-Performance Heatmap</Typography>
+                <Typography variant="body2" color="text.secondary">Cell intensity shows where student counts cluster by attendance and marks bands.</Typography>
+                {rows.length ? (
+                    <Box sx={{ overflowX: 'auto', mt: 2 }}>
+                        <Table size="small">
+                            <TableHead>
+                                <TableRow>
+                                    <TableCell sx={{ fontWeight: 700 }}>Attendance \ Marks</TableCell>
+                                    {columns.map((column) => (
+                                        <TableCell key={column} align="center" sx={{ fontWeight: 700 }}>{column}</TableCell>
+                                    ))}
+                                </TableRow>
+                            </TableHead>
+                            <TableBody>
+                                {rows.map((row) => (
+                                    <TableRow key={row.attendanceRange}>
+                                        <TableCell sx={{ fontWeight: 600 }}>{row.attendanceRange}</TableCell>
+                                        {row.cells.map((cell) => (
+                                            <TableCell key={`${row.attendanceRange}-${cell.performanceRange}`} align="center">
+                                                <Box
+                                                    sx={{
+                                                        py: 0.5,
+                                                        borderRadius: 1.5,
+                                                        bgcolor: getCellColor(cell.count),
+                                                        color: Number(cell.count || 0) > maxCell * 0.55 ? 'white' : 'text.primary',
+                                                        fontWeight: 700,
+                                                    }}
+                                                >
+                                                    {cell.count}
+                                                </Box>
+                                            </TableCell>
+                                        ))}
+                                    </TableRow>
+                                ))}
+                            </TableBody>
+                        </Table>
+                    </Box>
+                ) : <Typography color="text.secondary" mt={2}>No heatmap data available.</Typography>}
+            </CardContent>
+        </Card>
+    );
+}
+
+function PlotlyStudioCard({ departmentPerformance, attendanceCorrelation }) {
+    const departmentPlotRef = useRef(null);
+    const scatterPlotRef = useRef(null);
+    const hasPlotly = typeof window !== 'undefined' && !!window.Plotly;
+
+    useEffect(() => {
+        if (!hasPlotly || !departmentPlotRef.current) return undefined;
+        const container = departmentPlotRef.current;
+
+        const topDepartments = (departmentPerformance || []).slice(0, 8);
+        const data = [
+            {
+                type: 'bar',
+                x: topDepartments.map((item) => item.department),
+                y: topDepartments.map((item) => Number(item.avgGpa || 0)),
+                marker: { color: '#0f766e' },
+                hovertemplate: '%{x}<br>Avg GPA: %{y:.2f}<extra></extra>',
+            },
+        ];
+
+        const layout = {
+            margin: { l: 40, r: 16, t: 14, b: 72 },
+            height: 300,
+            paper_bgcolor: 'rgba(0,0,0,0)',
+            plot_bgcolor: 'rgba(0,0,0,0)',
+            xaxis: { tickangle: -20 },
+            yaxis: { range: [0, 10], title: 'Average GPA' },
+            font: { family: 'Roboto, sans-serif', size: 12, color: '#1e293b' },
+        };
+
+        window.Plotly.react(container, data, layout, { responsive: true, displayModeBar: false });
+        return () => {
+            window.Plotly?.purge(container);
+        };
+    }, [departmentPerformance, hasPlotly]);
+
+    useEffect(() => {
+        if (!hasPlotly || !scatterPlotRef.current) return undefined;
+        const container = scatterPlotRef.current;
+
+        const points = (attendanceCorrelation || []).slice(0, 200);
+        const data = [
+            {
+                type: 'scatter',
+                mode: 'markers',
+                x: points.map((point) => Number(point.attendance || 0)),
+                y: points.map((point) => Number(point.marks || 0)),
+                text: points.map((point) => point.name),
+                marker: {
+                    size: 11,
+                    opacity: 0.78,
+                    color: points.map((point) => riskColors[point.riskLevel] || '#2563eb'),
+                },
+                hovertemplate: '<b>%{text}</b><br>Attendance: %{x:.1f}%<br>Marks: %{y:.1f}%<extra></extra>',
+            },
+        ];
+
+        const layout = {
+            margin: { l: 48, r: 16, t: 14, b: 56 },
+            height: 320,
+            paper_bgcolor: 'rgba(0,0,0,0)',
+            plot_bgcolor: 'rgba(0,0,0,0)',
+            xaxis: { title: 'Attendance (%)', range: [0, 100] },
+            yaxis: { title: 'Marks (%)', range: [0, 100] },
+            font: { family: 'Roboto, sans-serif', size: 12, color: '#1e293b' },
+        };
+
+        window.Plotly.react(container, data, layout, { responsive: true, displayModeBar: false });
+        return () => {
+            window.Plotly?.purge(container);
+        };
+    }, [attendanceCorrelation, hasPlotly]);
+
+    return (
+        <Card sx={{ borderRadius: 5 }}>
+            <CardContent>
+                <Typography variant="h6">Plotly Studio</Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                    Interactive Plotly visuals for department GPA and attendance-mark correlation.
+                </Typography>
+                {!hasPlotly ? (
+                    <Typography color="text.secondary">
+                        Plotly library did not load. Check internet access for CDN script availability.
+                    </Typography>
+                ) : (
+                    <Grid container spacing={2}>
+                        <Grid item xs={12} lg={6}>
+                            <Paper sx={{ p: 1.5, borderRadius: 3 }}>
+                                <Typography variant="subtitle2" sx={{ px: 0.5, pb: 0.5 }}>Department GPA (Plotly Bar)</Typography>
+                                <Box ref={departmentPlotRef} />
+                            </Paper>
+                        </Grid>
+                        <Grid item xs={12} lg={6}>
+                            <Paper sx={{ p: 1.5, borderRadius: 3 }}>
+                                <Typography variant="subtitle2" sx={{ px: 0.5, pb: 0.5 }}>Attendance vs Marks (Plotly Scatter)</Typography>
+                                <Box ref={scatterPlotRef} />
+                            </Paper>
+                        </Grid>
+                    </Grid>
+                )}
+            </CardContent>
+        </Card>
+    );
+}
+
 function StudentSpotlight({ student, onOpen, onPredict, loading }) {
     return (
         <Paper
@@ -547,6 +751,7 @@ function Dashboard() {
                             <Tab value="overview" label="Overview" />
                             <Tab value="cohort" label="Cohort Explorer" />
                             <Tab value="watchlist" label="Intervention Queue" />
+                            <Tab value="plotly" label="Plotly Studio" />
                         </Tabs>
                         <Divider />
 
@@ -628,6 +833,12 @@ function Dashboard() {
                                     </Grid>
                                     <Grid item xs={12} lg={6}>
                                         <ScatterPlotCard points={analytics?.attendanceCorrelation || []} />
+                                    </Grid>
+                                    <Grid item xs={12} lg={4}>
+                                        <GpaDistributionCard distribution={analytics?.gpaDistribution || {}} />
+                                    </Grid>
+                                    <Grid item xs={12} lg={8}>
+                                        <AttendancePerformanceHeatmapCard heatmap={analytics?.attendancePerformanceHeatmap || []} />
                                     </Grid>
                                 </Grid>
                             </Box>
@@ -755,6 +966,15 @@ function Dashboard() {
                                         </Card>
                                     </Grid>
                                 </Grid>
+                            </Box>
+                        ) : null}
+
+                        {activeView === 'plotly' ? (
+                            <Box sx={{ p: 3 }}>
+                                <PlotlyStudioCard
+                                    departmentPerformance={analytics?.departmentPerformance || []}
+                                    attendanceCorrelation={analytics?.attendanceCorrelation || []}
+                                />
                             </Box>
                         ) : null}
 
